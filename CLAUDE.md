@@ -54,15 +54,22 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
 - `Caspar.swift` (`CasparOutput`): AMCP over TCP (Network framework) to a
   CasparCG server. The engine calls `update(lines)` every tick (nil = clear
   layers, [] = template loaded, no text); the same lines go to every channel
-  in `channels` (one subtitle language for all, owner's decision: CasparCG
-  is set only in Settings, server + port + channels, the template
-  `caspardcg/subtitle` is fixed, a cue always uses its first subtitle track). Only
+  in `channels` (one subtitle language for all channels, owner's decision:
+  CasparCG is set only in Settings, server + port + channels, the template
+  `caspardcg/subtitle` is fixed). Which subtitle track a cue shows is chosen
+  per cue since 0.8.0 (see "Subtitle choice per cue" below). Only
   changes are sent, everything is re-sent after a reconnect. Template `template/caspardcg/subtitle.html`
   (webcg): data `{"step":{"0":{"lines":[…]}}}`, shown with `CG INVOKE "show"`.
   Layer fixed at 20. `VideoOutput.setSubtitle` draws the same lines over the
   video (`SubtitleOverlay`, Settings › Subtitles) for setups without CasparCG.
   Subtitles come from tx3g tracks (`SubtitleReader` in
   `Media.swift`), timed by the session's `displayedFileTime`.
+- Subtitle choice per cue (0.8.0): `Cue.subtitleChoice` is an index into
+  `subtitleTracks`, -1 = off, default 0 (the first track; only stored in the
+  JSON when it is not 0). `Cue.selectedSubtitles` resolves it (clamped to the
+  last track). Chosen in the cue list (`SubtitleMenu` in `ContentView.swift`)
+  and in the inspector. Applies to files, BCC Media and BCC Live alike; for
+  streams the track is matched to the HLS subtitle rendition by language.
 - BCC Media (`BCCMedia.swift`, `BCCMediaViews.swift`, `StreamAudio.swift`):
   device-code sign-in at login.bcc.no with the public client of the BCC
   Media tvOS app (tokens in Application Support/CueDeck/bcc-media.json,
@@ -113,3 +120,6 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
 - Playing several cues at once is done with GO + KEEP (⇧ Space), not a per-cue
   setting.
 - Never use em dashes in user-facing text; use commas, periods or "·".
+- Subtitle language is chosen per cue (or off), default the first track
+  (0.8.0; replaced "a cue always uses its first subtitle track"). All
+  CasparCG channels still show the same language.

@@ -109,7 +109,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
             ]
         case .subtitles:
             return [
-                "Subtitles embedded in MP4 or MOV files (the first subtitle track) and the subtitles of BCC Media and BCC Live are shown in time with the cue. Set it up in CueDeck › Settings › Subtitles.",
+                "Subtitles embedded in MP4 or MOV files and the subtitles of BCC Media and BCC Live are shown in time with the cue. Each cue shows its first subtitle language unless another one (or Off) is chosen in the cue list or the inspector. Set up where they appear in CueDeck › Settings › Subtitles.",
                 "## In the video",
                 "Show subtitles in the video output draws them at the bottom of the picture on the output display, for setups without CasparCG.",
                 "## CasparCG",

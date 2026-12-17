@@ -120,8 +120,13 @@ behind live, shows ● LIVE and plays until it is stopped.
 ## Subtitles
 
 Without CasparCG: turn on *Show subtitles in the video output* in
-CueDeck › Settings (⌘,) › Subtitles. The first subtitle track of a video
-then appears at the bottom of the picture on the output display.
+CueDeck › Settings (⌘,) › Subtitles. The subtitles chosen for the cue
+then appear at the bottom of the picture on the output display.
+
+Each cue shows its first subtitle language unless you choose another one:
+use the subtitle menu in the cue's row of the cue list or *Subtitles* in the
+inspector, or pick *Off*. This works for files, BCC Media episodes and BCC
+Live.
 
 ### Subtitles to CasparCG
 
@@ -134,8 +139,8 @@ Subtitles embedded in MP4 or MOV files (text tracks, as ffmpeg writes with
    needed with *Add Channel*: all of them show the same subtitles, with the
    template `caspardcg/subtitle` on layer 20.
    *Send Test Subtitle* checks the connection.
-3. Every cue whose file has subtitles sends its first subtitle track while
-   it plays; nothing needs to be set per cue.
+3. Every cue with subtitles sends the subtitles chosen for it (the first
+   language unless set otherwise, see above) while it plays.
 
 ## Supported formats
 

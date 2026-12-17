@@ -94,7 +94,7 @@ private struct CasparSettingsForm: View {
             } header: {
                 Text("Video output")
             } footer: {
-                Text("Subtitles embedded in MP4 or MOV files (the first subtitle track) appear at the bottom of the video, in time with the cue.")
+                Text("The subtitles chosen for the cue (the first language unless set otherwise in the cue list or the inspector) appear at the bottom of the video, in time with the cue.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -108,7 +108,7 @@ private struct CasparSettingsForm: View {
             } header: {
                 Text("CasparCG server")
             } footer: {
-                Text("Subtitles embedded in MP4 or MOV files are sent in time with the cue (the first subtitle track of a file). The template folder caspardcg must be in the template folder of the server.")
+                Text("The subtitles chosen for each cue (the first language unless set otherwise) are sent in time with the cue. The template folder caspardcg must be in the template folder of the server.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

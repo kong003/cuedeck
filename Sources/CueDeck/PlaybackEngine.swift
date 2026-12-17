@@ -1036,7 +1036,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
         cue.isStream ? "bcc|\(cue.bccEpisodeID ?? "")|\(track.language)" : "\(cue.url.path)|\(track.trackID)"
     }
 
-    /// WebVTT subtitles of a BCC Media cue (its first subtitle language).
+    /// WebVTT subtitles of a BCC Media cue (the language chosen for the cue).
     private func loadStreamSubtitles(_ cue: Cue) {
         guard let track = cue.selectedSubtitles else { return }
         let key = subtitleKey(cue, track)
