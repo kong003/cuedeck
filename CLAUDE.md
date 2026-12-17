@@ -97,6 +97,18 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
   subtitles; players never draw subtitles (legible selection set to none).
   `LiveSubtitleFeed` reloads live WebVTT; times are matched to the stream
   timeline (`liveStreamTime`, MPEG-TS wrap handled).
+- Remote control (`RemoteControl.swift`, Settings › Remote, off by default,
+  port 4710): `NWListener` on all interfaces, plain text lines. Client sends
+  `GO` (calls `engine.go()`, same as Space), `PREV` / `NEXT`
+  (`selectNeighbourCue`: selection only, steps to the previous/next cue with
+  autostart off, like GO; without a selection the first/last such cue; stays
+  at the ends), `STATE`. CueDeck sends `STATE {json}` on connect and on change
+  (`sendRemoteState`, every 6th tick, only changes go out) with `number`,
+  `name`, `previous`, `next`, `playing`, `count`, and `ERROR …` for unknown
+  commands. The Bitfocus Companion module that uses it is in
+  `companion-module/` (own CLAUDE.md there, `npm test` runs without Companion).
+  The Swift side was written without a Mac at hand: build and try it with
+  `nc 127.0.0.1 4710` after changes.
 - `Sources/ObjCSupport`: `CDCatchException`. AVFoundation raises Objective-C
   exceptions for settings it rejects, which Swift can't catch and which kill
   the app. Wrap risky AVFoundation calls (reader outputs, `canAdd`/`add`) in it.
@@ -120,6 +132,9 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
 - Playing several cues at once is done with GO + KEEP (⇧ Space), not a per-cue
   setting.
 - Never use em dashes in user-facing text; use commas, periods or "·".
+- Stream Deck control through Bitfocus Companion has exactly three functions:
+  GO (same as Space), Previous Cue and Next Cue. Previous / Next only move the
+  selection, they never start a cue.
 - Subtitle language is chosen per cue (or off), default the first track
   (0.8.0; replaced "a cue always uses its first subtitle track"). All
   CasparCG channels still show the same language.

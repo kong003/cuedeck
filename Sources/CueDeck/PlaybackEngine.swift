@@ -113,6 +113,8 @@ final class PlaybackEngine: NSObject, ObservableObject {
     let video = VideoOutput()
     /// Subtitles to CasparCG (Settings › Subtitles).
     let caspar = CasparOutput()
+    /// GO, previous and next cue over TCP for Bitfocus Companion (Settings › Remote).
+    let remote = RemoteControl()
     /// BCC Media sign-in (File › Add BCC Media Link…, Settings › BCC Media).
     let bcc = BCCMediaAccount()
     /// Shows the "Add BCC Media Link" sheet.
@@ -196,6 +198,8 @@ final class PlaybackEngine: NSObject, ObservableObject {
                       userInfo: nil, repeats: true)
         RunLoop.main.add(t, forMode: .common)
         timer = t
+
+        remote.onCommand = { [weak self] command in self?.handleRemoteCommand(command) }
     }
 
     private static func preferredDevice(in devices: [AudioDevice]) -> AudioDevice? {
@@ -792,6 +796,28 @@ final class PlaybackEngine: NSObject, ObservableObject {
         cues.indices.first { $0 > index && cues[$0].autoStart == .off }
     }
 
+    /// The last cue before `index` that waits for GO.
+    private func previousManualIndex(before index: Int) -> Int? {
+        cues.indices.last(where: { $0 < index && cues[$0].autoStart == .off })
+    }
+
+    /// Where NEXT / PREV (remote control) move the selection: the next or
+    /// previous cue that waits for GO, so GO never starts a cue in the middle
+    /// of a group. Without a selection: the first / last such cue. At the end
+    /// of the list the selection stays.
+    private func neighbourIndex(forward: Bool) -> Int? {
+        guard let index = selectedIndex else {
+            return forward ? cues.indices.first { cues[$0].autoStart == .off }
+                           : cues.indices.last(where: { cues[$0].autoStart == .off })
+        }
+        return forward ? nextManualIndex(after: index) : previousManualIndex(before: index)
+    }
+
+    /// Moves the selection only, nothing starts (owner's decision).
+    func selectNeighbourCue(forward: Bool) {
+        if let i = neighbourIndex(forward: forward) { selection = cues[i].id }
+    }
+
     func stopCue(_ id: UUID) {
         for s in sessions where s.cue.id == id { s.stop(fade: s.cue.stopFade) }
     }
@@ -861,6 +887,37 @@ final class PlaybackEngine: NSObject, ObservableObject {
         } else {
             sessions.forEach { $0.resume() }
         }
+    }
+
+    // MARK: - Remote control
+
+    private func handleRemoteCommand(_ command: String) {
+        switch command {
+        case "GO": go()                                  // same as Space
+        case "PREV": selectNeighbourCue(forward: false)
+        case "NEXT": selectNeighbourCue(forward: true)
+        default: break
+        }
+        sendRemoteState()
+    }
+
+    /// State for remote clients (Companion shows the names on its buttons).
+    private func sendRemoteState() {
+        guard remote.enabled else { return }
+        let index = selectedIndex
+        func name(_ i: Int?) -> String { i.map { cues[$0].name } ?? "" }
+        let previous = index.flatMap { previousManualIndex(before: $0) }
+        let next = index == nil ? neighbourIndex(forward: true) : nextManualIndex(after: index!)
+        let object: [String: Any] = [
+            "number": index.map { $0 + 1 } ?? 0,
+            "name": name(index),
+            "previous": name(previous),
+            "next": name(next),
+            "playing": playing.filter { !$0.stopping }.map(\.name).joined(separator: ", "),
+            "count": cues.count,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }
+        remote.update(state: String(decoding: data, as: UTF8.self))
     }
 
     /// Stops all cues, with each cue's stop fade unless `fade` is false.
@@ -997,6 +1054,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
 
         tickCount += 1
         if tickCount % 4 == 0 { publishStatus() }
+        if tickCount % 6 == 0 { sendRemoteState() }
     }
 
     // MARK: - Subtitles
@@ -1263,6 +1321,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
     func shutdown() {
         timer?.invalidate()
         caspar.shutdown()
+        remote.shutdown()
         stopAll(fade: false)
         video.close()
         autosaveWork?.perform()

@@ -10,6 +10,8 @@ struct SettingsView: View {
                 .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
             BCCSettings()
                 .tabItem { Label("BCC Media", systemImage: "globe") }
+            RemoteSettings()
+                .tabItem { Label("Remote", systemImage: "dot.radiowaves.left.and.right") }
         }
         .frame(width: 520, height: 560)
     }
@@ -154,6 +156,52 @@ private struct CasparSettingsForm: View {
                     Text("Server answered: \(error)")
                         .font(.caption).foregroundStyle(.red)
                         .textSelection(.enabled)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// Remote control over TCP (Bitfocus Companion, Stream Deck).
+struct RemoteSettings: View {
+    @EnvironmentObject var engine: PlaybackEngine
+    var body: some View { RemoteSettingsForm(remote: engine.remote) }
+}
+
+private struct RemoteSettingsForm: View {
+    @ObservedObject var remote: RemoteControl
+
+    private var statusText: (String, Color) {
+        switch remote.status {
+        case .off: return ("Off", .secondary)
+        case .listening:
+            let n = remote.clientCount
+            return ("Listening on port \(remote.port) · \(n == 1 ? "1 client" : "\(n) clients") connected", .green)
+        case .failed(let message): return ("Not listening: \(message)", .red)
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Allow remote control", isOn: $remote.enabled)
+                    .help("Lets Bitfocus Companion (or any TCP client) send GO and move the selection")
+                TextField("Port", value: $remote.port, format: .number.grouping(.never),
+                          prompt: Text("\(RemoteControl.defaultPort)"))
+                    .help("TCP port CueDeck listens on, \(RemoteControl.defaultPort) by default")
+            } header: {
+                Text("Remote control")
+            } footer: {
+                Text("For a Stream Deck through Bitfocus Companion: add the CueDeck module (folder companion-module in the CueDeck repository) and enter the IP of this Mac and this port, or 127.0.0.1 if Companion runs on this Mac. GO works like Space. Previous Cue and Next Cue only move the selection, nothing starts.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section {
+                HStack {
+                    Circle().fill(statusText.1).frame(width: 8, height: 8)
+                    Text(statusText.0).lineLimit(2)
+                    Spacer()
                 }
             }
         }

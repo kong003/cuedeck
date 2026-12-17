@@ -1,0 +1,25 @@
+{
+	"id": "cuedeck",
+	"name": "cuedeck",
+	"shortname": "CueDeck",
+	"description": "Remote control for CueDeck: GO, Previous Cue, Next Cue, cue names on the buttons",
+	"version": "1.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/kong003/cuedeck.git",
+	"bugs": "https://github.com/kong003/cuedeck/issues",
+	"maintainers": [
+		{
+			"name": "Kenneth Olsen"
+		}
+	],
+	"legacyIds": [],
+	"runtime": {
+		"type": "node18",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../main.js"
+	},
+	"manufacturer": "CueDeck",
+	"products": ["CueDeck"],
+	"keywords": ["playback", "video", "cue", "show control"]
+}

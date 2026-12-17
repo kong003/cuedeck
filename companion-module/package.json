@@ -1,0 +1,22 @@
+{
+	"name": "companion-module-cuedeck",
+	"version": "1.0.0",
+	"description": "Bitfocus Companion module for CueDeck: GO, Previous Cue, Next Cue",
+	"main": "main.js",
+	"type": "commonjs",
+	"private": true,
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/kong003/cuedeck.git"
+	},
+	"scripts": {
+		"test": "node --test test/connection.test.js"
+	},
+	"engines": {
+		"node": ">=18.12"
+	},
+	"dependencies": {
+		"@companion-module/base": "~1.10.0"
+	}
+}

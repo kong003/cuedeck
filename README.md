@@ -142,6 +142,13 @@ Subtitles embedded in MP4 or MOV files (text tracks, as ffmpeg writes with
 3. Every cue with subtitles sends the subtitles chosen for it (the first
    language unless set otherwise, see above) while it plays.
 
+## Stream Deck (Bitfocus Companion)
+
+GO, Previous Cue and Next Cue from a Stream Deck: turn on *Allow remote
+control* in CueDeck › Settings (⌘,) › Remote and add the CueDeck module in
+Companion. Setup steps: [companion-module/README.md](companion-module/README.md).
+GO works like Space; Previous Cue and Next Cue only move the selection.
+
 ## Supported formats
 
 Everything AVFoundation plays: MOV, MP4, M4V with H.264, HEVC, ProRes (incl.
