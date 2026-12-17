@@ -34,6 +34,15 @@ side is `Sources/CueDeck/RemoteControl.swift` (see the root CLAUDE.md).
 - Manifest `runtime.type` is `node18`: accepted by Companion 3 and 4, and
   Companion 5 runs node18 modules on Node 22. No `type` field in the manifest
   (that is the base 2.x manifest format).
-- Not published to the Companion module store; installed as a developer
-  module (see README.md).
+- Not published to the Companion module store. Two ways to install (README):
+  developer module folder, or a package built with
+  `npx companion-module-build` (needs `@companion-module/tools` 2.x, installed
+  with `npm install --no-save --legacy-peer-deps @companion-module/tools@^2`,
+  because tools 3.x expects base 2.x) and imported in Companion › Modules ›
+  Import module package. The owner's Mac uses the package (tested on
+  Companion 5.1.4, 2026-12-17: connection OK, variables filled, NEXT and PREV
+  move the selection). The built 1.0.0 package is on branch
+  `companion-package` (`cuedeck-1.0.0.tgz`); rebuild and bump `version` in
+  package.json and manifest.json for a new one, Companion refuses an existing
+  id + version.
 - No em dashes in user-facing text (owner's rule for CueDeck).

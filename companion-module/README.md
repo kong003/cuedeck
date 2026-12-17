@@ -6,6 +6,18 @@ selected, previous and next cue.
 
 ## Setup
 
+**Easiest:** build a package and import it (no developer folder needed):
+```sh
+cd cuedeck/companion-module
+npm install
+npm install --no-save --legacy-peer-deps @companion-module/tools@^2
+npx companion-module-build
+```
+Then Companion › Modules › *Import module package* › `cuedeck-1.0.0.tgz`,
+and continue with step 4 below.
+
+**Or as a developer module:**
+
 1. **CueDeck:** CueDeck › Settings › Remote › turn on *Allow remote control*.
    The port is 4710 unless you change it.
 2. **Install the module once** (needs Node.js, from nodejs.org):
