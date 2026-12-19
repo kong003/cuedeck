@@ -193,7 +193,7 @@ private struct RemoteSettingsForm: View {
             } header: {
                 Text("Remote control")
             } footer: {
-                Text("For a Stream Deck through Bitfocus Companion: add the CueDeck module (folder companion-module in the CueDeck repository) and enter the IP of this Mac and this port, or 127.0.0.1 if Companion runs on this Mac. GO works like Space, Stop like Esc (all cues, with their fades). Previous Cue and Next Cue only move the selection, nothing starts.")
+                Text("For a Stream Deck through Bitfocus Companion: add the CueDeck module (folder companion-module in the CueDeck repository) and enter the IP of this Mac and this port, or 127.0.0.1 if Companion runs on this Mac. GO works like Space, Stop like Esc (all cues, with their fades), Pause like P (pause or resume). Previous Cue and Next Cue only move the selection, nothing starts.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

@@ -1,7 +1,7 @@
 {
 	"name": "companion-module-cuedeck",
-	"version": "1.1.0",
-	"description": "Bitfocus Companion module for CueDeck: GO, Stop, Previous Cue, Next Cue",
+	"version": "1.2.0",
+	"description": "Bitfocus Companion module for CueDeck: GO, Stop, Pause, Previous Cue, Next Cue",
 	"main": "main.js",
 	"type": "commonjs",
 	"private": true,

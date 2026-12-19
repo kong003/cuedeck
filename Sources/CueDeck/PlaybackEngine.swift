@@ -895,6 +895,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
         switch command {
         case "GO": go()                                  // same as Space
         case "STOP": stopAll()                           // same as Esc
+        case "PAUSE": togglePause()                      // same as P
         case "PREV": selectNeighbourCue(forward: false)
         case "NEXT": selectNeighbourCue(forward: true)
         default: break
@@ -915,6 +916,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
             "previous": name(previous),
             "next": name(next),
             "playing": playing.filter { !$0.stopping }.map(\.name).joined(separator: ", "),
+            "paused": !sessions.contains(where: { $0.state == .playing }) && sessions.contains(where: { $0.state == .paused }),
             "count": cues.count,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }

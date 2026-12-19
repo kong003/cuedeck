@@ -1,10 +1,10 @@
-// Bitfocus Companion module for CueDeck: GO, Stop, Previous Cue, Next Cue.
+// Bitfocus Companion module for CueDeck: GO, Stop, Pause, Previous Cue, Next Cue.
 // Uses @companion-module/base 1.x (runEntrypoint API), see CLAUDE.md.
 
 const { InstanceBase, InstanceStatus, runEntrypoint, combineRgb } = require('@companion-module/base')
 const { CueDeckConnection } = require('./lib/connection')
 
-const EMPTY_STATE = { number: 0, name: '', previous: '', next: '', playing: '', count: 0 }
+const EMPTY_STATE = { number: 0, name: '', previous: '', next: '', playing: '', paused: false, count: 0 }
 
 class CueDeckInstance extends InstanceBase {
 	async init(config) {
@@ -106,8 +106,9 @@ class CueDeckInstance extends InstanceBase {
 			next_cue: state.next,
 			playing: state.playing,
 			cue_count: String(state.count),
+			paused: state.paused ? 'yes' : 'no',
 		})
-		this.checkFeedbacks('playing')
+		this.checkFeedbacks('playing', 'paused')
 	}
 
 	initActions() {
@@ -121,6 +122,11 @@ class CueDeckInstance extends InstanceBase {
 				name: 'Stop (all cues with fade, like Esc)',
 				options: [],
 				callback: () => this.send('STOP'),
+			},
+			pause: {
+				name: 'Pause / Resume (all cues, like P)',
+				options: [],
+				callback: () => this.send('PAUSE'),
 			},
 			previous_cue: {
 				name: 'Previous Cue (select only)',
@@ -144,6 +150,13 @@ class CueDeckInstance extends InstanceBase {
 				options: [],
 				callback: () => this.state.playing !== '',
 			},
+			paused: {
+				type: 'boolean',
+				name: 'Cues are paused',
+				defaultStyle: { bgcolor: combineRgb(200, 140, 0), color: combineRgb(0, 0, 0) },
+				options: [],
+				callback: () => !!this.state.paused,
+			},
 			disconnected: {
 				type: 'boolean',
 				name: 'Not connected to CueDeck',
@@ -162,6 +175,7 @@ class CueDeckInstance extends InstanceBase {
 			{ variableId: 'next_cue', name: 'Next cue that waits for GO' },
 			{ variableId: 'playing', name: 'Playing cues' },
 			{ variableId: 'cue_count', name: 'Number of cues' },
+			{ variableId: 'paused', name: 'Paused (yes / no)' },
 		])
 	}
 
@@ -183,6 +197,9 @@ class CueDeckInstance extends InstanceBase {
 			]),
 			stop: button('Stop', 'STOP', combineRgb(90, 0, 0), 'stop', [
 				{ feedbackId: 'playing', options: {}, style: { bgcolor: combineRgb(200, 0, 0) } },
+			]),
+			pause: button('Pause', 'PAUSE', combineRgb(80, 60, 0), 'pause', [
+				{ feedbackId: 'paused', options: {}, style: { bgcolor: combineRgb(220, 160, 0), color: combineRgb(0, 0, 0) } },
 			]),
 			previous_cue: button('Previous Cue', `◀ PREV\n${v('previous_cue')}`, combineRgb(40, 40, 40), 'previous_cue'),
 			next_cue: button('Next Cue', `NEXT ▶\n${v('next_cue')}`, combineRgb(40, 40, 40), 'next_cue'),

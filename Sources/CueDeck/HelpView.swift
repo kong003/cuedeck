@@ -73,7 +73,7 @@ enum HelpTopic: String, CaseIterable, Identifiable {
                 "Show Mode (button at the top right, ⌥⌘L) gives a minimal window and locks editing: cues can't be deleted, moved, trimmed or rerouted by accident, and Undo is off. GO, Stop, Pause and Panic work as usual. It stays on after a restart.",
                 "## Stream Deck (Bitfocus Companion)",
                 "Turn on Allow remote control in CueDeck › Settings › Remote. In Companion, add the CueDeck module (folder companion-module in the CueDeck repository) with the IP of this Mac and the port (4710 by default, 127.0.0.1 if Companion runs on this Mac).",
-                "• GO works like Space, Stop like Esc (all cues, with their fades). Previous Cue and Next Cue only move the selection, nothing starts.",
+                "• GO works like Space, Stop like Esc (all cues, with their fades), Pause like P (pause or resume). Previous Cue and Next Cue only move the selection, nothing starts.",
                 "• The buttons can show the selected, previous and next cue and what is playing.",
                 "## Window",
                 "• On Top keeps CueDeck in front of other windows.",

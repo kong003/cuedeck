@@ -28,6 +28,8 @@ function fakeCueDeck() {
 					// two lines in one packet, and one split over two writes
 					socket.write('STATE {"count":2,"name":"Talk","next":"","number":2,"playing":"","previous":"Intro"}\nSTA')
 					setTimeout(() => socket.write('TE {"count":2,"name":"Talk","next":"","number":2,"playing":"Intro","previous":"Intro"}\n'), 20)
+				} else if (line === 'PAUSE') {
+					socket.write('STATE {"count":2,"name":"Talk","next":"","number":2,"paused":true,"playing":"Intro","previous":"Intro"}\n')
 				} else if (!['GO', 'PREV', 'STOP'].includes(line)) {
 					socket.write(`ERROR unknown command: ${line}\n`)
 				}
@@ -127,11 +129,16 @@ test('main.js: actions send the commands, variables follow the state', async () 
 	assert.match(instance.presets.go.style.text, /\$\(cuedeck:cue_name\)/)
 
 	await instance.actions.next_cue.callback()
+	await wait(80) // let the split STATE line from NEXT finish first
 	await instance.actions.go.callback()
 	await instance.actions.previous_cue.callback()
 	await instance.actions.stop.callback()
+	assert.strictEqual(instance.feedbacks.paused.callback(), false)
+	await instance.actions.pause.callback()
 	await wait(150)
-	assert.deepStrictEqual(fake.received, ['NEXT', 'GO', 'PREV', 'STOP'])
+	assert.deepStrictEqual(fake.received, ['NEXT', 'GO', 'PREV', 'STOP', 'PAUSE'])
+	assert.strictEqual(instance.feedbacks.paused.callback(), true)
+	assert.strictEqual(instance.variables.paused, 'yes')
 	assert.strictEqual(instance.presets.stop.steps[0].down[0].actionId, 'stop')
 	assert.strictEqual(instance.variables.cue_number, '2')
 	assert.strictEqual(instance.variables.previous_cue, 'Intro')

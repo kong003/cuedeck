@@ -28,6 +28,7 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
   the feature commit. Docs-only changes need no bump.
 - 0.9.0: Stream Deck remote control (Settings › Remote, Companion module).
 - 0.10.0: remote `STOP` (Stream Deck stop button).
+- 0.11.0: remote `PAUSE` (Stream Deck pause button, `paused` in STATE).
 
 ## Architecture
 
@@ -108,12 +109,12 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
 - Remote control (`RemoteControl.swift`, Settings › Remote, off by default,
   port 4710): `NWListener` on all interfaces, plain text lines. Client sends
   `GO` (calls `engine.go()`, same as Space), `STOP` (`engine.stopAll()`,
-  same as Esc), `PREV` / `NEXT`
+  same as Esc), `PAUSE` (`engine.togglePause()`, same as P), `PREV` / `NEXT`
   (`selectNeighbourCue`: selection only, steps to the previous/next cue with
   autostart off, like GO; without a selection the first/last such cue; stays
   at the ends), `STATE`. CueDeck sends `STATE {json}` on connect and on change
   (`sendRemoteState`, every 6th tick, only changes go out) with `number`,
-  `name`, `previous`, `next`, `playing`, `count`, and `ERROR …` for unknown
+  `name`, `previous`, `next`, `playing`, `paused`, `count`, and `ERROR …` for unknown
   commands. The Bitfocus Companion module that uses it is in
   `companion-module/` (own CLAUDE.md there, `npm test` runs without Companion).
   The Swift side was written without a Mac at hand: build and try it with
@@ -142,10 +143,11 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
   setting.
 - Never use em dashes in user-facing text; use commas, periods or "·".
 - Stream Deck control through Bitfocus Companion: GO (same as Space), Stop
-  (same as Esc: all cues, with their fades), Previous Cue and Next Cue.
+  (same as Esc: all cues, with their fades), Pause (same as P: pause or
+  resume), Previous Cue and Next Cue.
   Previous / Next only move the selection, they never start a cue. Stop was
-  added in 0.10.0 at the owner's request ("of course you need that"). No Pause or
-  Restart buttons (owner: not needed).
+  added in 0.10.0 at the owner's request ("of course you need that"). Pause followed
+  in 0.11.0 (owner wants it). No Restart button (owner: not needed).
 - Subtitle language is chosen per cue (or off), default the first track
   (0.8.0; replaced "a cue always uses its first subtitle track"). All
   CasparCG channels still show the same language.

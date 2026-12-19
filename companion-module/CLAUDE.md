@@ -6,9 +6,9 @@ side is `Sources/CueDeck/RemoteControl.swift` (see the root CLAUDE.md).
 ## Files
 
 - `main.js`: the module (`InstanceBase` subclass, `runEntrypoint`). Actions
-  `go`, `stop`, `previous_cue`, `next_cue`; variables `cue_number`, `cue_name`,
+  `go`, `stop`, `pause`, `previous_cue`, `next_cue`; variables `cue_number`, `cue_name`,
   `previous_cue`, `next_cue`, `playing`, `cue_count`; boolean feedbacks
-  `playing`, `disconnected`; presets GO / Stop / Previous Cue / Next Cue (category
+  `playing`, `disconnected`; presets GO / Stop / Pause / Previous Cue / Next Cue (category
   CueDeck) showing the cue names via `$(<label>:var)`.
 - `lib/connection.js`: TCP client in plain Node (`net`), reconnects every 2 s,
   parses `STATE {json}` and `ERROR` lines. No Companion dependency, on purpose,
@@ -21,7 +21,8 @@ side is `Sources/CueDeck/RemoteControl.swift` (see the root CLAUDE.md).
 ## Decisions
 
 - Functions: GO (same as Space in CueDeck), Stop (same as Esc, added in
-  1.1.0 / CueDeck 0.10.0), Previous Cue and Next Cue. Previous / Next only move the
+  1.1.0 / CueDeck 0.10.0), Pause (same as P, pause or resume, added in 1.2.0 /
+  CueDeck 0.11.0), Previous Cue and Next Cue. No Restart (owner: not needed). Previous / Next only move the
   selection, nothing starts (owner's decision). They step over cues with
   autostart, like GO does, so GO never starts a cue in the middle of a group.
 - Own TCP line protocol instead of OSC or HTTP: one connection carries
@@ -42,7 +43,7 @@ side is `Sources/CueDeck/RemoteControl.swift` (see the root CLAUDE.md).
   Import module package. The owner's Mac uses the package (tested on
   Companion 5.1.4, 2026-12-17: connection OK, variables filled, NEXT and PREV
   move the selection). Branch `companion-package` holds
-  only the built 1.0.0 (`cuedeck-1.0.0.tgz`, no Stop); 1.1.0 has not been built
+  only the built 1.0.0 (`cuedeck-1.0.0.tgz`, no Stop); 1.1.0 and 1.2.0 have not been built
   yet (the owner's Mac was only a test setup, Companion is not needed there); rebuild and bump `version` in
   package.json and manifest.json for a new one, Companion refuses an existing
   id + version.
