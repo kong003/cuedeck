@@ -41,8 +41,9 @@ side is `Sources/CueDeck/RemoteControl.swift` (see the root CLAUDE.md).
   because tools 3.x expects base 2.x) and imported in Companion › Modules ›
   Import module package. The owner's Mac uses the package (tested on
   Companion 5.1.4, 2026-12-17: connection OK, variables filled, NEXT and PREV
-  move the selection). The built package is on branch
-  `companion-package` (`cuedeck-1.1.0.tgz`, 1.0.0 before); rebuild and bump `version` in
+  move the selection). Branch `companion-package` holds
+  only the built 1.0.0 (`cuedeck-1.0.0.tgz`, no Stop); 1.1.0 has not been built
+  yet (the owner's Mac was only a test setup, Companion is not needed there); rebuild and bump `version` in
   package.json and manifest.json for a new one, Companion refuses an existing
   id + version.
 - No em dashes in user-facing text (owner's rule for CueDeck).
