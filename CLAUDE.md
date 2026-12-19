@@ -20,6 +20,13 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
   are in `.build/out/Intermediates.noindex/CueDeck.build/Release/CueDeck-p.build/Objects-normal/arm64/CueDeck-primary.dia`
   (`strings` shows the messages).
 - Package uses swift-tools-version 5.9 (Swift 5 language mode on purpose).
+- Every change to the app gets a version bump in the same commit or right
+  after it (owner's standard): `CFBundleShortVersionString` (minor for a
+  feature, patch for a fix) and `CFBundleVersion` (+1) in
+  `Resources/Info.plist`, plus the version in the example paths of
+  `README.md` and `install.sh`. Commit message "Version x.y.z" or name it in
+  the feature commit. Docs-only changes need no bump.
+- 0.9.0: Stream Deck remote control (Settings › Remote, Companion module).
 
 ## Architecture
 
