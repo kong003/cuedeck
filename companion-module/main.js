@@ -1,4 +1,4 @@
-// Bitfocus Companion module for CueDeck: GO, Previous Cue, Next Cue.
+// Bitfocus Companion module for CueDeck: GO, Stop, Previous Cue, Next Cue.
 // Uses @companion-module/base 1.x (runEntrypoint API), see CLAUDE.md.
 
 const { InstanceBase, InstanceStatus, runEntrypoint, combineRgb } = require('@companion-module/base')
@@ -117,6 +117,11 @@ class CueDeckInstance extends InstanceBase {
 				options: [],
 				callback: () => this.send('GO'),
 			},
+			stop: {
+				name: 'Stop (all cues with fade, like Esc)',
+				options: [],
+				callback: () => this.send('STOP'),
+			},
 			previous_cue: {
 				name: 'Previous Cue (select only)',
 				options: [],
@@ -175,6 +180,9 @@ class CueDeckInstance extends InstanceBase {
 		this.setPresetDefinitions({
 			go: button('GO', `GO\n${v('cue_name')}`, combineRgb(0, 90, 0), 'go', [
 				{ feedbackId: 'playing', options: {}, style: { bgcolor: combineRgb(0, 170, 0) } },
+			]),
+			stop: button('Stop', 'STOP', combineRgb(90, 0, 0), 'stop', [
+				{ feedbackId: 'playing', options: {}, style: { bgcolor: combineRgb(200, 0, 0) } },
 			]),
 			previous_cue: button('Previous Cue', `◀ PREV\n${v('previous_cue')}`, combineRgb(40, 40, 40), 'previous_cue'),
 			next_cue: button('Next Cue', `NEXT ▶\n${v('next_cue')}`, combineRgb(40, 40, 40), 'next_cue'),

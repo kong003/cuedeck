@@ -27,6 +27,7 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
   `README.md` and `install.sh`. Commit message "Version x.y.z" or name it in
   the feature commit. Docs-only changes need no bump.
 - 0.9.0: Stream Deck remote control (Settings › Remote, Companion module).
+- 0.10.0: remote `STOP` (Stream Deck stop button).
 
 ## Architecture
 
@@ -106,7 +107,8 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
   timeline (`liveStreamTime`, MPEG-TS wrap handled).
 - Remote control (`RemoteControl.swift`, Settings › Remote, off by default,
   port 4710): `NWListener` on all interfaces, plain text lines. Client sends
-  `GO` (calls `engine.go()`, same as Space), `PREV` / `NEXT`
+  `GO` (calls `engine.go()`, same as Space), `STOP` (`engine.stopAll()`,
+  same as Esc), `PREV` / `NEXT`
   (`selectNeighbourCue`: selection only, steps to the previous/next cue with
   autostart off, like GO; without a selection the first/last such cue; stays
   at the ends), `STATE`. CueDeck sends `STATE {json}` on connect and on change
@@ -139,9 +141,11 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
 - Playing several cues at once is done with GO + KEEP (⇧ Space), not a per-cue
   setting.
 - Never use em dashes in user-facing text; use commas, periods or "·".
-- Stream Deck control through Bitfocus Companion has exactly three functions:
-  GO (same as Space), Previous Cue and Next Cue. Previous / Next only move the
-  selection, they never start a cue.
+- Stream Deck control through Bitfocus Companion: GO (same as Space), Stop
+  (same as Esc: all cues, with their fades), Previous Cue and Next Cue.
+  Previous / Next only move the selection, they never start a cue. Stop was
+  added in 0.10.0 at the owner's request ("of course you need that"). No Pause or
+  Restart buttons (owner: not needed).
 - Subtitle language is chosen per cue (or off), default the first track
   (0.8.0; replaced "a cue always uses its first subtitle track"). All
   CasparCG channels still show the same language.

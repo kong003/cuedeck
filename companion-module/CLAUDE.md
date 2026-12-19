@@ -6,9 +6,9 @@ side is `Sources/CueDeck/RemoteControl.swift` (see the root CLAUDE.md).
 ## Files
 
 - `main.js`: the module (`InstanceBase` subclass, `runEntrypoint`). Actions
-  `go`, `previous_cue`, `next_cue`; variables `cue_number`, `cue_name`,
+  `go`, `stop`, `previous_cue`, `next_cue`; variables `cue_number`, `cue_name`,
   `previous_cue`, `next_cue`, `playing`, `cue_count`; boolean feedbacks
-  `playing`, `disconnected`; presets GO / Previous Cue / Next Cue (category
+  `playing`, `disconnected`; presets GO / Stop / Previous Cue / Next Cue (category
   CueDeck) showing the cue names via `$(<label>:var)`.
 - `lib/connection.js`: TCP client in plain Node (`net`), reconnects every 2 s,
   parses `STATE {json}` and `ERROR` lines. No Companion dependency, on purpose,
@@ -20,8 +20,8 @@ side is `Sources/CueDeck/RemoteControl.swift` (see the root CLAUDE.md).
 
 ## Decisions
 
-- Functions are exactly what the owner asked for: GO (same as Space in
-  CueDeck), Previous Cue and Next Cue. Previous / Next only move the
+- Functions: GO (same as Space in CueDeck), Stop (same as Esc, added in
+  1.1.0 / CueDeck 0.10.0), Previous Cue and Next Cue. Previous / Next only move the
   selection, nothing starts (owner's decision). They step over cues with
   autostart, like GO does, so GO never starts a cue in the middle of a group.
 - Own TCP line protocol instead of OSC or HTTP: one connection carries
@@ -41,8 +41,8 @@ side is `Sources/CueDeck/RemoteControl.swift` (see the root CLAUDE.md).
   because tools 3.x expects base 2.x) and imported in Companion › Modules ›
   Import module package. The owner's Mac uses the package (tested on
   Companion 5.1.4, 2026-12-17: connection OK, variables filled, NEXT and PREV
-  move the selection). The built 1.0.0 package is on branch
-  `companion-package` (`cuedeck-1.0.0.tgz`); rebuild and bump `version` in
+  move the selection). The built package is on branch
+  `companion-package` (`cuedeck-1.1.0.tgz`, 1.0.0 before); rebuild and bump `version` in
   package.json and manifest.json for a new one, Companion refuses an existing
   id + version.
 - No em dashes in user-facing text (owner's rule for CueDeck).

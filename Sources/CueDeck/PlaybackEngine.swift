@@ -894,6 +894,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
     private func handleRemoteCommand(_ command: String) {
         switch command {
         case "GO": go()                                  // same as Space
+        case "STOP": stopAll()                           // same as Esc
         case "PREV": selectNeighbourCue(forward: false)
         case "NEXT": selectNeighbourCue(forward: true)
         default: break

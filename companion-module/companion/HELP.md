@@ -8,6 +8,7 @@ Controls CueDeck (macOS cue player) from Companion, e.g. with a Stream Deck.
 
 ### Actions
 - **GO**: plays the selected cue, exactly like Space in CueDeck.
+- **Stop**: stops all cues with their fades, exactly like Esc in CueDeck.
 - **Previous Cue / Next Cue**: only move the selection to the previous or next cue that waits for GO. Nothing starts.
 
 ### Variables
@@ -20,4 +21,4 @@ Controls CueDeck (macOS cue player) from Companion, e.g. with a Stream Deck.
 - **A cue is playing**
 - **Not connected to CueDeck**
 
-The presets (category CueDeck) have GO, Previous Cue and Next Cue buttons that show the cue names.
+The presets (category CueDeck) have GO, Stop, Previous Cue and Next Cue buttons; GO, Previous and Next show the cue names, GO and Stop light up while a cue plays.

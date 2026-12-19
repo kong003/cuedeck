@@ -7,8 +7,9 @@ import Network
 ///
 /// Protocol: plain text lines ending in "\n" (a trailing "\r" is ignored,
 /// commands are not case sensitive).
-/// - Client → CueDeck: `GO` (same as Space), `PREV` / `NEXT` (move the
-///   selection to the previous / next cue that waits for GO, nothing plays),
+/// - Client → CueDeck: `GO` (same as Space), `STOP` (stop all with fade, same
+///   as Esc), `PREV` / `NEXT` (move the selection to the previous / next cue
+///   that waits for GO, nothing plays),
 ///   `STATE` (send the state now).
 /// - CueDeck → client: `STATE {json}` right after connecting and whenever
 ///   it changes, `ERROR <text>` for an unknown command.
@@ -28,7 +29,7 @@ final class RemoteControl: ObservableObject {
     @Published private(set) var status: Status = .off
     @Published private(set) var clientCount = 0
 
-    /// Runs a command ("GO", "PREV", "NEXT"). Set by the engine.
+    /// Runs a command ("GO", "STOP", "PREV", "NEXT"). Set by the engine.
     var onCommand: (@MainActor (String) -> Void)?
 
     private enum Keys {
@@ -184,7 +185,7 @@ final class RemoteControl: ObservableObject {
             switch command {
             case "":
                 break
-            case "GO", "PREV", "NEXT":
+            case "GO", "STOP", "PREV", "NEXT":
                 onCommand?(command)
             case "STATE":
                 send(stateLine, to: client)
