@@ -14,6 +14,10 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
 - Installable build: `./package.sh` (universal app + DMG in `build/`). The
   Intel slice is built separately into `.build-x86` and joined with `lipo`,
   because `swift build --arch arm64 --arch x86_64` needs full Xcode.
+- GitHub Actions (`.github/workflows/build.yml`): every push to main and every
+  pull request runs the mixer tests, `package.sh` and a 15 s launch check on
+  macOS and keeps the DMG as artifact `CueDeck-dmg`. Use it to compile when no
+  Mac is at hand (added for that reason). It does not publish releases.
 - Mixer unit tests (any OS with a C compiler): `make -C Tests/cmixer`.
   Also run them under ThreadSanitizer after changing `Sources/CMixer`.
 - Swift only compiles on macOS. If a build fails, the compiler's diagnostics
