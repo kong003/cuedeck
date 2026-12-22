@@ -35,7 +35,8 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
 - 0.11.0: remote `PAUSE` (Stream Deck pause button, `paused` in STATE).
 - 0.12.0: loudness normalization per cue (Settings › Loudness). Written without
   a Mac: the C part is tested (`make -C Tests/cmixer`, meter compared with
-  ffmpeg `ebur128`), the Swift part was not compiled. Build and try it first.
+  ffmpeg `ebur128`), the app compiles and launches in GitHub
+  Actions. Not yet tried by hand: checkbox, settings, measuring, playback.
 
 ## Architecture
 
