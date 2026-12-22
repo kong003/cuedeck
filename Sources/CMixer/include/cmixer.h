@@ -86,6 +86,11 @@ int  cm_voice_create(cm_mixer *m, uint32_t n_tracks,
 void cm_voice_set_route(cm_mixer *m, int v, uint32_t track, uint32_t src_ch,
                         int32_t out_ch);
 void cm_voice_set_gain(cm_mixer *m, int v, float gain);
+// Extra gain of one track before the voice gain and fades (loudness
+// normalization, 1 = off). Above 1 a look-ahead limiter keeps the track at or
+// below -1 dBFS, linked over its channels, without latency. Safe at any time;
+// changes while playing ramp.
+void cm_voice_set_track_gain(cm_mixer *m, int v, uint32_t track, float gain);
 
 // total_frames: length of the cue in output frames, or <= 0 if unknown.
 // Fades are in output frames, 0 = none. Call before cm_voice_start.
@@ -136,6 +141,27 @@ OSStatus cm_render_callback(void *inRefCon,
                             UInt32 inNumberFrames,
                             AudioBufferList *CM_NULLABLE ioData);
 #endif
+
+// ---- loudness measurement ------------------------------------------------
+// Integrated loudness (ITU-R BS.1770-4 / EBU R 128) of one audio track, in
+// cmloudness.c. Not for the render thread: cm_loudness_add allocates.
+// Declared here, not in a second header: on a case-insensitive disk SwiftPM
+// takes cmixer.h for the umbrella header of the module CMixer.
+
+// Returned when nothing is above the absolute gate (silence) or the track is
+// shorter than one 400 ms block. A finite number, so it can be saved as JSON.
+#define CM_LOUDNESS_SILENT (-100.0)
+
+typedef struct cm_loudness cm_loudness;
+
+// NULL if the arguments are bad or memory is short.
+cm_loudness *CM_NULLABLE cm_loudness_create(uint32_t channels, double sample_rate);
+void cm_loudness_destroy(cm_loudness *CM_NULLABLE l);
+// Interleaved float samples, any number of frames. False if memory ran out.
+bool cm_loudness_add(cm_loudness *l, const float *samples, uint32_t frames);
+// LUFS of everything added so far, or CM_LOUDNESS_SILENT. All channels have
+// the same weight (streams often carry discrete channels, not surround).
+double cm_loudness_integrated(const cm_loudness *l);
 
 #if defined(__clang__)
 #pragma clang assume_nonnull end

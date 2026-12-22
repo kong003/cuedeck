@@ -29,6 +29,9 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
 - 0.9.0: Stream Deck remote control (Settings › Remote, Companion module).
 - 0.10.0: remote `STOP` (Stream Deck stop button).
 - 0.11.0: remote `PAUSE` (Stream Deck pause button, `paused` in STATE).
+- 0.12.0: loudness normalization per cue (Settings › Loudness). Written without
+  a Mac: the C part is tested (`make -C Tests/cmixer`, meter compared with
+  ffmpeg `ebur128`), the Swift part was not compiled. Build and try it first.
 
 ## Architecture
 
@@ -106,6 +109,23 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
   subtitles; players never draw subtitles (legible selection set to none).
   `LiveSubtitleFeed` reloads live WebVTT; times are matched to the stream
   timeline (`liveStreamTime`, MPEG-TS wrap handled).
+- Loudness normalization (0.12.0, `Loudness.swift`, `cmloudness.c`):
+  `Cue.normalizeLoudness` (checkbox in the cue list and inspector), app-wide
+  `engine.loudnessTarget` and `engine.normalizeByDefault` (default for added
+  files). `engine.measureLoudness()` runs on every change of `cues`, measures
+  one file at a time (whole file, BS.1770) and stores
+  `AudioTrackInfo.loudness` in the show, with the file's modification date in
+  `Cue.loudnessStamp` (a file exported again is measured again when the show
+  opens or on Reload Media Info). Playback: `cm_voice_set_track_gain` per
+  stream, before volume and fades. The limiter in `cmixer.c` (`track_env`)
+  looks ahead in the ring buffer, so there is no added latency; ceiling
+  -1 dBFS sample peak (not true peak).
+  Decisions: every stream is normalized by itself (streams are mostly
+  languages); that changes the balance if the streams of a file are stems.
+  Boost at most 20 dB, silent streams untouched. A measurement that finishes
+  while the cue plays applies from the next start or jump, so the level never
+  moves by itself. Not for BCC Media (would mean loading everything). All
+  channels weigh the same in the measurement.
 - Remote control (`RemoteControl.swift`, Settings › Remote, off by default,
   port 4710): `NWListener` on all interfaces, plain text lines. Client sends
   `GO` (calls `engine.go()`, same as Space), `STOP` (`engine.stopAll()`,
@@ -148,6 +168,9 @@ mixer, one small Objective-C helper. macOS 13+, Apple Silicon.
   Previous / Next only move the selection, they never start a cue. Stop was
   added in 0.10.0 at the owner's request ("of course you need that"). Pause followed
   in 0.11.0 (owner wants it). No Restart button (owner: not needed).
+- Loudness normalization happens in CueDeck, not in the export, so volunteers
+  can deliver Final Cut exports as they are. It is a checkbox per cue in the
+  list; Settings only say whether new cues have it on (0.12.0).
 - Subtitle language is chosen per cue (or off), default the first track
   (0.8.0; replaced "a cue always uses its first subtitle track"). All
   CasparCG channels still show the same language.

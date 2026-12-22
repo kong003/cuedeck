@@ -105,6 +105,17 @@ struct CueInspector: View {
                         Text("dB").foregroundStyle(.secondary)
                     }
                 }
+                if cue.canNormalize {
+                    Toggle("Normalize to \(engine.loudnessTarget.formatted(.number.precision(.fractionLength(0...1)))) LUFS",
+                           isOn: $cue.normalizeLoudness)
+                        .help("Play every stream of this cue at the target loudness (Settings › Loudness). Volume is added on top.")
+                    if cue.normalizeLoudness {
+                        ForEach(cue.audioTracks) { track in
+                            LabeledContent(track.displayName, value: loudnessText(track))
+                                .font(.caption)
+                        }
+                    }
+                }
                 SecondsRow(title: "Fade in", value: $cue.fadeIn)
                     .help("Seconds the cue fades in from silence when it starts")
                 SecondsRow(title: "Fade out", value: $cue.fadeOut)
@@ -131,6 +142,16 @@ struct CueInspector: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// "-20.3 LUFS, +6.3 dB"
+    private func loudnessText(_ track: AudioTrackInfo) -> String {
+        guard let measured = track.loudness else {
+            return engine.couldNotMeasure(cue) ? "Could not be measured" : "Measuring…"
+        }
+        guard measured > Loudness.silent else { return "Silent, unchanged" }
+        let db = cue.normalizationDB(track: track.index, target: engine.loudnessTarget)
+        return String(format: "%.1f LUFS, %+.1f dB", measured, db)
     }
 }
 

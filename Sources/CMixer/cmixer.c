@@ -11,12 +11,22 @@
 
 #define CM_ENV_CHUNK 1024
 
+// Limiter behind the per-track gain. It reads ahead in the ring buffer, so it
+// adds no latency and the sound stays in sync with the video.
+#define CM_LIM_CEILING   0.8912509f   // -1 dBFS
+#define CM_LIM_LOOKAHEAD 0.005        // seconds
+#define CM_LIM_RELEASE   0.2          // seconds
+#define CM_TRIM_RAMP     0.05         // seconds, live changes of the track gain
+
 // ---- float atomics (stored as bit patterns) ------------------------------
 
 static inline uint32_t f2u(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 static inline float u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 
 // ---- ring buffer --------------------------------------------------------
+
+// A peak ahead: the limiter gain needed at an absolute ring frame.
+struct cm_peak { uint64_t frame; float need; };
 
 typedef struct {
     float *data;               // capacity * channels, interleaved
@@ -27,6 +37,18 @@ typedef struct {
     _Atomic int eof;
     int64_t debt;              // render only: frames to discard (after underrun)
     _Atomic int32_t route[CM_MAX_TRACK_CH];
+
+    // Track gain (loudness normalization) and its limiter. Everything except
+    // trim_bits is render only once the voice runs.
+    _Atomic uint32_t trim_bits;  // wanted gain
+    float trim;                  // current gain, ramps to the wanted one
+    float trim_goal;             // wanted gain the limiter has scanned for
+    float lim;                   // current limiter gain, 0...1
+    float lim_slope;             // attack per frame
+    uint64_t lim_scan;           // next ring frame to look at
+    uint32_t lim_ahead;          // look-ahead in frames
+    uint32_t lim_head, lim_count;
+    struct cm_peak *lim_queue;   // sliding minimum, lim_ahead + 1 entries
 } cm_track;
 
 typedef struct {
@@ -59,6 +81,7 @@ struct cm_mixer {
     _Atomic uint64_t underruns;
     _Atomic uint32_t peaks[CM_MAX_OUT];
     float env[CM_ENV_CHUNK];     // render scratch
+    float tenv[CM_ENV_CHUNK];    // env * track gain * limiter
     cm_voice voices[CM_MAX_VOICES];
 };
 
@@ -87,6 +110,8 @@ static void free_voice_memory(cm_voice *v) {
     for (uint32_t t = 0; t < CM_MAX_TRACKS; t++) {
         free(v->tracks[t].data);
         v->tracks[t].data = NULL;
+        free(v->tracks[t].lim_queue);
+        v->tracks[t].lim_queue = NULL;
     }
 }
 
@@ -155,6 +180,13 @@ int cm_voice_create(cm_mixer *m, uint32_t n_tracks,
             tr->capacity = 0;
             tr->channels = 0;
             tr->debt = 0;
+            free(tr->lim_queue);
+            tr->lim_queue = NULL;
+            atomic_store(&tr->trim_bits, f2u(1.0f));
+            tr->trim = tr->trim_goal = tr->lim = 1.0f;
+            tr->lim_slope = 0;
+            tr->lim_scan = 0;
+            tr->lim_head = tr->lim_count = 0;
             atomic_store(&tr->wpos, 0);
             atomic_store(&tr->rpos, 0);
             atomic_store(&tr->eof, 0);
@@ -163,7 +195,10 @@ int cm_voice_create(cm_mixer *m, uint32_t n_tracks,
                 tr->channels = track_channels[t];
                 tr->capacity = ring_frames;
                 tr->data = (float *)calloc((size_t)ring_frames * tr->channels, sizeof(float));
-                if (!tr->data) {
+                tr->lim_ahead = (uint32_t)(m->rate * CM_LIM_LOOKAHEAD);
+                if (tr->lim_ahead > ring_frames / 4) tr->lim_ahead = ring_frames / 4;
+                tr->lim_queue = (struct cm_peak *)calloc((size_t)tr->lim_ahead + 1, sizeof(struct cm_peak));
+                if (!tr->data || !tr->lim_queue) {
                     free_voice_memory(v);
                     atomic_store(&v->state, CM_FREE);
                     return -1;
@@ -186,6 +221,12 @@ void cm_voice_set_route(cm_mixer *m, int v, uint32_t track, uint32_t src_ch,
 void cm_voice_set_gain(cm_mixer *m, int v, float gain) {
     cm_voice *vo = voice_at(m, v);
     if (vo) atomic_store(&vo->gain_bits, f2u(gain));
+}
+
+void cm_voice_set_track_gain(cm_mixer *m, int v, uint32_t track, float gain) {
+    cm_voice *vo = voice_at(m, v);
+    if (!vo || track >= vo->n_tracks || !(gain >= 0.0f)) return;
+    atomic_store(&vo->tracks[track].trim_bits, f2u(gain));
 }
 
 void cm_voice_set_envelope(cm_mixer *m, int v, int64_t total_frames,
@@ -365,6 +406,84 @@ static void pay_debt(cm_track *tr) {
     atomic_store_explicit(&tr->rpos, r + take, memory_order_release);
 }
 
+// Multiplies the envelope by the track gain and its limiter for the next
+// `take` frames (from ring frame r). Returns the gains to use: the plain
+// envelope while the track gain is 1, so untouched tracks stay bit-identical.
+static const float *track_env(cm_mixer *m, cm_voice *v, cm_track *tr,
+                              uint64_t r, uint64_t w, uint32_t take) {
+    const float want = u2f(atomic_load_explicit(&tr->trim_bits, memory_order_relaxed));
+    if (want == 1.0f && tr->trim == 1.0f && tr->lim == 1.0f) {
+        tr->trim_goal = 1.0f;
+        tr->lim_count = 0;
+        tr->lim_scan = r;
+        return m->env;
+    }
+    if (v->played == 0) tr->trim = want;        // no ramp at the start
+    if (want != tr->trim_goal) {                // look at the peaks again for the new gain
+        tr->trim_goal = want;
+        tr->lim_count = 0;
+        tr->lim_slope = 0;
+        tr->lim_scan = r;
+    }
+    if (tr->lim_scan < r) tr->lim_scan = r;
+
+    const uint32_t ch = tr->channels, size = tr->lim_ahead + 1;
+    const float scan_gain = tr->trim > want ? tr->trim : want;
+    const float step = (float)(1.0 / (CM_TRIM_RAMP * m->rate));
+    const float release = (float)(1.0 / (CM_LIM_RELEASE * m->rate));
+
+    for (uint32_t j = 0; j < take; j++) {
+        const uint64_t p = r + j;
+        while (tr->lim_count > 0 && tr->lim_queue[tr->lim_head].frame < p) {
+            if (++tr->lim_head == size) tr->lim_head = 0;
+            tr->lim_count--;
+        }
+        for (; tr->lim_scan <= p + tr->lim_ahead && tr->lim_scan < w; tr->lim_scan++) {
+            if (scan_gain <= 1.0f) continue;    // turning down can't overload
+            const float *x = tr->data + (size_t)(tr->lim_scan % tr->capacity) * ch;
+            float peak = 0.0f;
+            for (uint32_t c = 0; c < ch; c++) {
+                float a = fabsf(x[c]);
+                if (a > peak) peak = a;
+            }
+            peak *= scan_gain;
+            if (peak <= CM_LIM_CEILING) continue;
+            const float need = CM_LIM_CEILING / peak;
+            while (tr->lim_count > 0 &&
+                   tr->lim_queue[(tr->lim_head + tr->lim_count - 1) % size].need >= need) tr->lim_count--;
+            tr->lim_queue[(tr->lim_head + tr->lim_count) % size] = (struct cm_peak){ tr->lim_scan, need };
+            tr->lim_count++;
+            if (need < tr->lim) {
+                // Reach the needed gain exactly when the peak plays.
+                uint64_t dist = tr->lim_scan - p;
+                float s = (tr->lim - need) / (float)(dist > 0 ? dist : 1);
+                if (s > tr->lim_slope) tr->lim_slope = s;
+            }
+        }
+        const float goal = tr->lim_count > 0 ? tr->lim_queue[tr->lim_head].need : 1.0f;
+        if (tr->lim > goal) {
+            tr->lim -= tr->lim_slope;
+            if (tr->lim <= goal || tr->lim_queue[tr->lim_head].frame == p) {
+                tr->lim = goal;
+                tr->lim_slope = 0;
+            }
+        } else {
+            tr->lim_slope = 0;
+            tr->lim += (goal - tr->lim) * release;
+            if (goal - tr->lim < 1e-5f) tr->lim = goal;
+        }
+        if (tr->trim < want) {
+            tr->trim += step;
+            if (tr->trim > want) tr->trim = want;
+        } else if (tr->trim > want) {
+            tr->trim -= step;
+            if (tr->trim < want) tr->trim = want;
+        }
+        m->tenv[j] = m->env[j] * tr->trim * tr->lim;
+    }
+    return m->tenv;
+}
+
 // Mixes frames [from, to) of the output buffer. Returns true if the voice
 // reached its end inside this range.
 static bool process_voice(cm_mixer *m, cm_voice *v, int state,
@@ -411,6 +530,7 @@ static bool process_voice(cm_mixer *m, cm_voice *v, int state,
             uint64_t avail = tr->debt > 0 ? 0 : w - r;
             uint32_t take = avail < e ? (uint32_t)avail : e;
             const uint32_t ch = tr->channels;
+            const float *env = track_env(m, v, tr, r, w, take);
 
             for (uint32_t c = 0; c < ch; c++) {
                 int32_t o = atomic_load_explicit(&tr->route[c], memory_order_relaxed);
@@ -418,7 +538,7 @@ static bool process_voice(cm_mixer *m, cm_voice *v, int state,
                 float *dst = outs[o] + i;
                 uint64_t idx = r % tr->capacity;
                 for (uint32_t j = 0; j < take; j++) {
-                    dst[j] += tr->data[idx * ch + c] * m->env[j];
+                    dst[j] += tr->data[idx * ch + c] * env[j];
                     if (++idx == tr->capacity) idx = 0;
                 }
             }

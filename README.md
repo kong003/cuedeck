@@ -31,7 +31,7 @@ newer) and packs it into `build/CueDeck-<version>.dmg`.
    the DMG window into Terminal after typing `sh `):
 
    ```sh
-   sh "/Volumes/CueDeck 0.11.0/install.sh"
+   sh "/Volumes/CueDeck 0.12.0/install.sh"
    ```
 
    It quits CueDeck, replaces the app in Applications, removes the
@@ -63,6 +63,11 @@ Without the script: drag CueDeck into Applications, then run
      cue list (Stream 1 → 1–2, Stream 2 → 3–4, …). Changes apply
      instantly, also while playing. The routing new cues get is set in
      CueDeck › Settings (⌘,): choose the first output for each stream.
+   - **Normalize** (checkbox in the cue list): plays every audio stream of
+     the cue at the same loudness, whatever the export level was. Set the
+     target (LUFS, -14 at first) and whether new cues have it on in
+     CueDeck › Settings (⌘,) › Loudness. The file is measured once in the
+     background and is not changed. Not for BCC Media cues.
    - **Names**: streams show the name stored in the file; name the outputs
      themselves with *Output names…* in the bottom bar.
 4. **Jump around**: click or drag the timeline at the
@@ -161,7 +166,8 @@ channels per track, 16 tracks per file) are supported.
 - **Audio** is decoded per track with `AVAssetReader` (which also resamples to
   the device rate and time-stretches for speed changes) into lock-free ring
   buffers. A real-time mixer written in C (`Sources/CMixer`) routes every
-  channel to its output, applies volume and fades, and renders into a Core
+  channel to its output, applies loudness normalization (with a look-ahead
+  limiter), volume and fades, and renders into a Core
   Audio output unit bound to the chosen device.
 - **Video** plays in an `AVPlayer` whose clock is the audio device's clock, so
   picture and sound stay locked even over long cues. Both start at the same

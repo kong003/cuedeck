@@ -59,6 +59,8 @@ struct AudioTrackInfo: Codable, Equatable, Identifiable {
     var channelNames: [String] = []
     /// For BCC Media cues: the language this stream plays (ISO code, e.g. "deu").
     var language: String = ""
+    /// Measured integrated loudness in LUFS (`Loudness.silent` for silence), nil = not measured.
+    var loudness: Double?
     var id: Int { index }
 
     init(index: Int, channels: Int, label: String) {
@@ -89,7 +91,7 @@ struct AudioTrackInfo: Codable, Equatable, Identifiable {
         return defaultChannelName(c)
     }
 
-    enum CodingKeys: String, CodingKey { case index, channels, label, name, fileName, channelNames, language }
+    enum CodingKeys: String, CodingKey { case index, channels, label, name, fileName, channelNames, language, loudness }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -102,6 +104,7 @@ struct AudioTrackInfo: Codable, Equatable, Identifiable {
         fileName = try c.decodeIfPresent(String.self, forKey: .fileName) ?? ""
         channelNames = try c.decodeIfPresent([String].self, forKey: .channelNames) ?? []
         language = try c.decodeIfPresent(String.self, forKey: .language) ?? ""
+        loudness = try c.decodeIfPresent(Double.self, forKey: .loudness)
     }
 }
 
@@ -164,6 +167,10 @@ struct Cue: Identifiable, Codable, Equatable {
     var audioOnly: Bool = false
     /// Start without stopping cues that are already playing.
     var playAlongside: Bool = false
+    /// Play every audio stream at the target loudness (Settings › Loudness).
+    var normalizeLoudness: Bool = false
+    /// `Loudness.stamp` of the file the streams' `loudness` was measured in.
+    var loudnessStamp: Double = 0
 
     /// routes[track][channel] = output channel (0 based), -1 = off.
     var routes: [[Int]] = []
@@ -215,6 +222,23 @@ struct Cue: Identifiable, Codable, Equatable {
 
     var linearGain: Float {
         volumeDB <= -60 ? 0 : Float(pow(10.0, volumeDB / 20.0))
+    }
+
+    /// Whether the cue can be normalized: files with audio. BCC Media streams
+    /// can't, measuring would mean loading the whole episode first.
+    var canNormalize: Bool { !isStream && !audioTracks.isEmpty }
+
+    /// Normalization is on, but at least one stream isn't measured yet.
+    var needsLoudness: Bool {
+        normalizeLoudness && canNormalize && audioTracks.contains { $0.loudness == nil }
+    }
+
+    /// Gain in dB that brings a stream to `target` LUFS; 0 if it is off, not
+    /// measured yet, or silent.
+    func normalizationDB(track t: Int, target: Double) -> Double {
+        guard normalizeLoudness, canNormalize, t < audioTracks.count,
+              let measured = audioTracks[t].loudness, measured > Loudness.silent else { return 0 }
+        return min(target - measured, Loudness.maxBoost)
     }
 
     /// Media time (seconds of source material since the cue's start point,
@@ -318,7 +342,7 @@ struct Cue: Identifiable, Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, url, name, speed, volumeDB, fadeIn, fadeOut, stopFade, inPoint, outPoint,
              endAction, autoStart, audioOnly, playAlongside, routes, duration, hasVideo, videoSize, frameRate, audioTracks,
-             subtitleTracks, subtitleChoice, bccEpisodeID, streamLanguages
+             subtitleTracks, subtitleChoice, bccEpisodeID, streamLanguages, normalizeLoudness, loudnessStamp
     }
 
     init(from decoder: Decoder) throws {
@@ -347,6 +371,8 @@ struct Cue: Identifiable, Codable, Equatable {
         subtitleChoice = try c.decodeIfPresent(Int.self, forKey: .subtitleChoice) ?? 0
         bccEpisodeID = try c.decodeIfPresent(String.self, forKey: .bccEpisodeID)
         streamLanguages = try c.decodeIfPresent([StreamLanguage].self, forKey: .streamLanguages) ?? []
+        normalizeLoudness = try c.decodeIfPresent(Bool.self, forKey: .normalizeLoudness) ?? false
+        loudnessStamp = try c.decodeIfPresent(Double.self, forKey: .loudnessStamp) ?? 0
     }
 
     func encode(to encoder: Encoder) throws {
@@ -375,6 +401,8 @@ struct Cue: Identifiable, Codable, Equatable {
         if subtitleChoice != 0 { try c.encode(subtitleChoice, forKey: .subtitleChoice) }
         try c.encodeIfPresent(bccEpisodeID, forKey: .bccEpisodeID)
         if !streamLanguages.isEmpty { try c.encode(streamLanguages, forKey: .streamLanguages) }
+        if normalizeLoudness { try c.encode(normalizeLoudness, forKey: .normalizeLoudness) }
+        if loudnessStamp != 0 { try c.encode(loudnessStamp, forKey: .loudnessStamp) }
     }
 }
 

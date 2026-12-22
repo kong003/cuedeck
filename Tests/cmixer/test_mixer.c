@@ -329,7 +329,108 @@ static void test_scheduled_crossfade(void) {
     cm_mixer_destroy(m);
 }
 
+// Peak limiting, exact gains and sync of the per-track gain.
+static void test_track_gain_and_limiter(void) {
+    enum { N = 48000 };
+    float *src = malloc(sizeof(float) * N * 2), *out = calloc(N, sizeof(float));
+    unsigned seed = 7;
+    for (int i = 0; i < N; i++) {
+        seed = seed * 1103515245u + 12345u;
+        float x = 0.1f * sinf((float)i * 0.05f);
+        if (i > 12000 && i < 24000) x = ((float)(seed >> 16 & 0x7fff) / 16384.0f - 1.0f) * 0.9f;
+        if (i == 40000) x = 1.0f;
+        src[i * 2] = x;
+        src[i * 2 + 1] = -x * 0.5f;
+    }
+    const float gains[] = {4.0f, 0.5f, 1.0f};
+    for (int k = 0; k < 3; k++) {
+        cm_mixer *m = cm_mixer_create(NOUT, RATE, TPS);
+        uint32_t chs[1] = {2};
+        int v = cm_voice_create(m, 1, chs, 4000);     // wraps many times
+        cm_voice_set_route(m, v, 0, 0, 0);
+        cm_voice_set_track_gain(m, v, 0, gains[k]);
+        int wr = 0;
+        float peak = 0;
+        for (int pos = 0; pos + BUF <= N; pos += BUF) {
+            wr += (int)cm_voice_write(m, v, 0, src + wr * 2, (uint32_t)(N - wr));
+            if (pos == 0) cm_voice_start(m, v, 0);
+            render(m, frames_to_ticks(pos) + 1);
+            memcpy(out + pos, bufs[0], sizeof(bufs[0]));
+        }
+        for (int i = 0; i < N / BUF * BUF; i++) {
+            if (fabsf(out[i]) > peak) peak = fabsf(out[i]);
+        }
+        if (gains[k] > 1) {
+            CHECK(peak <= 0.8913f && peak > 0.88f, "limited to -1 dBFS: %f", peak);
+            CHECK(NEAR(out[11700], src[11700 * 2] * 4), "full gain away from peaks: %f", out[11700]);
+            CHECK(NEAR(out[40000], 0.89125f), "peak lands on the ceiling: %f", out[40000]);
+        } else {
+            for (int i = 0; i < N / BUF * BUF; i++) {
+                if (out[i] != src[i * 2] * gains[k]) { CHECK(0, "gain %f exact at %d", gains[k], i); break; }
+            }
+        }
+        cm_mixer_destroy(m);
+    }
+
+    // Attack ramps in before the peak instead of jumping on it.
+    cm_mixer *m = cm_mixer_create(NOUT, RATE, TPS);
+    uint32_t chs[1] = {1};
+    float ones[2048];
+    for (int i = 0; i < 2048; i++) ones[i] = i == 500 ? 1.0f : 0.1f;
+    int v = cm_voice_create(m, 1, chs, 4096);
+    cm_voice_set_route(m, v, 0, 0, 0);
+    cm_voice_set_track_gain(m, v, 0, 2.0f);
+    cm_voice_write(m, v, 0, ones, 2048);
+    cm_voice_start(m, v, 0);
+    float prev = 0.2f, jump = 0;
+    for (int b = 0; b < 4; b++) {
+        render(m, frames_to_ticks(b * BUF) + 1);
+        for (int i = 0; i < BUF; i++) {
+            if (b * BUF + i == 500) { CHECK(NEAR(bufs[0][i], 0.89125f), "peak %f", bufs[0][i]); continue; }
+            if (fabsf(bufs[0][i] - prev) > jump) jump = fabsf(bufs[0][i] - prev);
+            prev = bufs[0][i];
+        }
+    }
+    CHECK(jump < 0.002f, "smooth attack: %f", jump);
+    // Turned off while playing: ramps back to the untouched signal.
+    cm_voice_set_track_gain(m, v, 0, 1.0f);
+    render(m, frames_to_ticks(4 * BUF) + 1);
+    CHECK(fabsf(bufs[0][0] - prev) < 0.002f, "no jump when switched off: %f", bufs[0][0]);
+    cm_mixer_destroy(m);
+    free(src);
+    free(out);
+}
+
+static double tone_lufs(double rate, uint32_t ch, double db, double seconds, double silence) {
+    cm_loudness *l = cm_loudness_create(ch, rate);
+    float buf[64];
+    double amp = pow(10, db / 20);
+    int n = (int)(rate * seconds), total = n + (int)(rate * silence);
+    for (int i = 0; i < total; i++) {
+        for (uint32_t c = 0; c < ch; c++) buf[c] = i < n ? (float)(amp * sin(2 * 3.14159265358979 * 1000 * i / rate)) : 0;
+        cm_loudness_add(l, buf, 1);
+    }
+    double r = cm_loudness_integrated(l);
+    cm_loudness_destroy(l);
+    return r;
+}
+
+static void test_loudness(void) {
+    // EBU Tech 3341: stereo 1 kHz sine at -23 dBFS peak reads -23 LUFS.
+    const double rates[] = {44100, 48000, 96000};
+    for (int i = 0; i < 3; i++) {
+        double x = tone_lufs(rates[i], 2, -23, 5, 0);
+        CHECK(fabs(x + 23) < 0.1, "stereo tone at %.0f Hz: %f", rates[i], x);
+    }
+    CHECK(fabs(tone_lufs(48000, 1, -23, 5, 0) + 26.01) < 0.1, "mono is 3 dB lower");
+    CHECK(fabs(tone_lufs(48000, 2, -23, 10, 30) + 23) < 0.2, "silence is gated out");
+    CHECK(tone_lufs(48000, 2, -90, 5, 0) == CM_LOUDNESS_SILENT, "below the gate");
+    CHECK(tone_lufs(48000, 2, -23, 0.2, 0) == CM_LOUDNESS_SILENT, "too short");
+}
+
 int main(void) {
+    test_track_gain_and_limiter();
+    test_loudness();
     test_scheduled_crossfade();
     test_start_mid_cue();
     test_routing_and_start_offset();

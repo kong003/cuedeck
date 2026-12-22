@@ -29,6 +29,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
         didSet {
             scheduleAutosave()
             recordUndo(oldValue)
+            measureLoudness()
         }
     }
 
@@ -93,6 +94,25 @@ final class PlaybackEngine: NSObject, ObservableObject {
     @Published var defaultRouting: [Int] = [] {
         didSet { UserDefaults.standard.set(defaultRouting, forKey: Keys.defaultRouting) }
     }
+    /// Whether Normalize is on for files added to the list. Set in Settings.
+    @Published var normalizeByDefault = false {
+        didSet { UserDefaults.standard.set(normalizeByDefault, forKey: Keys.normalizeByDefault) }
+    }
+    /// Loudness (LUFS) cues with Normalize on play at. Set in Settings.
+    @Published var loudnessTarget = Loudness.defaultTarget {
+        didSet {
+            let r = Loudness.targetRange
+            let valid = loudnessTarget.isFinite ? min(max(loudnessTarget, r.lowerBound), r.upperBound) : Loudness.defaultTarget
+            if valid != loudnessTarget { loudnessTarget = valid }     // doesn't call didSet again
+            UserDefaults.standard.set(valid, forKey: Keys.loudnessTarget)
+            for s in sessions { s.loudnessTarget = valid }
+        }
+    }
+    /// The cue whose loudness is being measured.
+    @Published private(set) var measuringCue: UUID?
+    private var loudnessRunning = false
+    /// Files that could not be measured ("path|stamp"), so they aren't tried forever.
+    @Published private(set) var loudnessFailed: Set<String> = []
     /// Custom names of the output channels of the current device ("" = default).
     @Published private(set) var outputNames: [String] = []
 
@@ -147,6 +167,8 @@ final class PlaybackEngine: NSObject, ObservableObject {
         static let master = "masterDB"
         static let defaultRouting = "defaultRouting"
         static let showMode = "showMode"
+        static let normalizeByDefault = "normalizeByDefault"
+        static let loudnessTarget = "loudnessTarget"
         static func outputNames(_ uid: String) -> String { "outputNames.\(uid)" }
     }
 
@@ -164,6 +186,8 @@ final class PlaybackEngine: NSObject, ObservableObject {
         masterDB = d.object(forKey: Keys.master) as? Double ?? 0
         defaultRouting = d.array(forKey: Keys.defaultRouting) as? [Int] ?? []
         showMode = d.bool(forKey: Keys.showMode)
+        normalizeByDefault = d.bool(forKey: Keys.normalizeByDefault)
+        loudnessTarget = d.object(forKey: Keys.loudnessTarget) as? Double ?? Loudness.defaultTarget
 
         refreshScreens()
         let savedScreen = CGDirectDisplayID(d.integer(forKey: Keys.screen))
@@ -641,6 +665,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
             }
         }
         cue.normalizeRoutes(outputChannels: routingChannels, defaults: defaultRouting)
+        cue.normalizeLoudness = normalizeByDefault && cue.canNormalize
         if let index { cues.insert(cue, at: min(max(index, 0), cues.count)) } else { cues.append(cue) }
         if selection == nil { selection = cue.id }
         return cue.id
@@ -745,6 +770,56 @@ final class PlaybackEngine: NSObject, ObservableObject {
         updateCue(cue)
     }
 
+    /// Applies at once, also while the cue plays (if its loudness is measured).
+    func setNormalize(_ id: UUID, _ on: Bool) {
+        guard !showMode, var cue = findCue(id), cue.canNormalize else { return }
+        cue.normalizeLoudness = on
+        updateCue(cue)
+    }
+
+    // MARK: - Loudness
+
+    /// Measures the cues with Normalize on that have no loudness yet, one file
+    /// after the other in the background. Called on every change of the list.
+    private func measureLoudness() {
+        guard !loudnessRunning, nextToMeasure() != nil else { return }
+        loudnessRunning = true
+        Task {
+            while let (id, url, stamp) = nextToMeasure() {
+                measuringCue = id
+                let values = await Task.detached(priority: .utility) { await Loudness.measure(url: url) }.value
+                // Exported again meanwhile: the next pass measures the new file.
+                guard Loudness.stamp(of: url) == stamp else { continue }
+                var stored = false
+                var list = cues
+                for i in list.indices where list[i].url == url && !list[i].isStream {
+                    guard let values, values.count == list[i].audioTracks.count else { continue }
+                    for t in values.indices { list[i].audioTracks[t].loudness = values[t] }
+                    list[i].loudnessStamp = stamp
+                    if list[i].id == id { stored = true }
+                }
+                // Not passed on to playing sessions: their level must not jump.
+                if stored { withoutUndo { cues = list } } else { loudnessFailed.insert(Self.loudnessKey(url, stamp)) }
+            }
+            measuringCue = nil
+            loudnessRunning = false
+        }
+    }
+
+    private func nextToMeasure() -> (UUID, URL, Double)? {
+        for cue in cues where cue.needsLoudness && !cue.missing {
+            let stamp = Loudness.stamp(of: cue.url)
+            if !loudnessFailed.contains(Self.loudnessKey(cue.url, stamp)) { return (cue.id, cue.url, stamp) }
+        }
+        return nil
+    }
+
+    private static func loudnessKey(_ url: URL, _ stamp: Double) -> String { "\(url.path)|\(stamp)" }
+
+    func couldNotMeasure(_ cue: Cue) -> Bool {
+        cue.needsLoudness && loudnessFailed.contains { $0.hasPrefix(cue.url.path + "|") }
+    }
+
     func setAutoStart(_ id: UUID, _ mode: AutoStart) {
         guard !showMode, var cue = findCue(id) else { return }
         cue.autoStart = mode
@@ -762,6 +837,8 @@ final class PlaybackEngine: NSObject, ObservableObject {
             } catch {
                 message = error.localizedDescription
             }
+            // The inspection cleared the loudness; try files that failed again too.
+            loudnessFailed = loudnessFailed.filter { !$0.hasPrefix(cue.url.path + "|") }
             updateCue(cue)
         }
     }
@@ -851,7 +928,7 @@ final class PlaybackEngine: NSObject, ObservableObject {
                 }
                 : nil
             let prepared = cue.isStream ? takePreparedPlayer(for: cue, fileTime: cue.segmentStart + startMedia) : nil
-            ready.append((PlaybackSession(cue: cue, output: output, video: video,
+            ready.append((PlaybackSession(cue: cue, output: output, video: video, loudnessTarget: loudnessTarget,
                                           streamResolver: resolver, preparedPlayer: prepared), startMedia))
         }
         guard !ready.isEmpty else { return }
@@ -1229,6 +1306,12 @@ final class PlaybackEngine: NSObject, ObservableObject {
         for i in loaded.indices {
             loaded[i].missing = !loaded[i].isStream && !FileManager.default.fileExists(atPath: loaded[i].url.path)
             loaded[i].normalizeRoutes(outputChannels: routingChannels, defaults: defaultRouting)
+            // The file was replaced since its loudness was measured: measure again.
+            if loaded[i].loudnessStamp != 0, !loaded[i].missing, !loaded[i].isStream,
+               abs(Loudness.stamp(of: loaded[i].url) - loaded[i].loudnessStamp) > 0.01 {
+                for t in loaded[i].audioTracks.indices { loaded[i].audioTracks[t].loudness = nil }
+                loaded[i].loudnessStamp = 0
+            }
             // Older shows: "play next cue when finished" is now the next cue's autostart.
             if loaded[i].endAction == .next {
                 loaded[i].endAction = .stop

@@ -6,6 +6,8 @@ struct SettingsView: View {
         TabView {
             DefaultRoutingSettings()
                 .tabItem { Label("Audio Routing", systemImage: "hifispeaker.2") }
+            LoudnessSettings()
+                .tabItem { Label("Loudness", systemImage: "speaker.wave.2") }
             CasparSettings()
                 .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
             BCCSettings()

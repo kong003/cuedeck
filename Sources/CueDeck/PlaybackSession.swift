@@ -114,11 +114,17 @@ final class PlaybackSession: Identifiable {
     /// Livestream: the current position on the stream timeline (for subtitles).
     var liveStreamTime: Double? { liveStart.map { $0.time + mediaTime } }
 
-    init(cue: Cue, output: AudioOutput?, video: VideoOutput,
+    /// Loudness normalized streams play at, in LUFS (Settings › Loudness).
+    var loudnessTarget: Double {
+        didSet { if loudnessTarget != oldValue { applyTrackGains() } }
+    }
+
+    init(cue: Cue, output: AudioOutput?, video: VideoOutput, loudnessTarget: Double,
          streamResolver: ((Cue) async throws -> StreamPlan)? = nil, preparedPlayer: AVPlayer? = nil) {
         self.cue = cue
         self.output = output
         self.video = video
+        self.loudnessTarget = loudnessTarget
         self.streamResolver = streamResolver
         self.preparedPlayer = preparedPlayer
         // Streams play at normal speed (no time stretching for them yet).
@@ -323,6 +329,7 @@ final class PlaybackSession: Identifiable {
         let rate = out.sampleRate
         applyRoutes(to: v, trackCount: channelCounts.count)
         cm_voice_set_gain(out.mixer, v, cue.linearGain)
+        applyTrackGains(to: v, trackCount: channelCounts.count)
         let fadeOut = cue.endAction == .loop ? 0 : cue.fadeOut
         cm_voice_set_envelope(out.mixer, v, Int64(mediaDuration / s * rate),
                               Int64(cue.fadeIn * rate), Int64(fadeOut * rate))
@@ -698,6 +705,10 @@ final class PlaybackSession: Identifiable {
         let routesChanged = newCue.routes != cue.routes
         // A stream whose languages changed needs new audio (another rendition).
         let languagesChanged = cue.isStream && newCue.audioTracks.map(\.language) != cue.audioTracks.map(\.language)
+        // Only the switch acts live. A measurement that finishes while the cue
+        // plays waits for the next start, so the level never moves by itself.
+        let normalizeChanged = newCue.normalizeLoudness != cue.normalizeLoudness
+        cue.normalizeLoudness = newCue.normalizeLoudness
         cue.volumeDB = newCue.volumeDB
         cue.routes = newCue.routes
         cue.stopFade = newCue.stopFade
@@ -706,6 +717,7 @@ final class PlaybackSession: Identifiable {
         cue.speed = newCue.speed
         if voice >= 0, let out = output {
             cm_voice_set_gain(out.mixer, voice, cue.linearGain)
+            if normalizeChanged { applyTrackGains() }
             if routesChanged && !languagesChanged { applyRoutes(to: voice, trackCount: voiceTrackCount) }
         }
         if languagesChanged, let resolve = streamResolver, state == .playing || state == .paused {
@@ -720,6 +732,19 @@ final class PlaybackSession: Identifiable {
 
     /// Tracks of the current voice.
     private var voiceTrackCount: Int { streamPlan?.audio.count ?? audioTracks.count }
+
+    /// Loudness normalization of the current voice.
+    private func applyTrackGains() {
+        if voice >= 0 { applyTrackGains(to: voice, trackCount: voiceTrackCount) }
+    }
+
+    private func applyTrackGains(to v: Int32, trackCount: Int) {
+        guard v >= 0, let out = output else { return }
+        for t in 0..<trackCount {
+            let db = cue.normalizationDB(track: t, target: loudnessTarget)
+            cm_voice_set_track_gain(out.mixer, v, UInt32(t), Float(pow(10.0, db / 20.0)))
+        }
+    }
 
     private func applyRoutes(to v: Int32, trackCount: Int) {
         guard v >= 0, let out = output else { return }

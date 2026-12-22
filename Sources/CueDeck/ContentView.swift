@@ -662,6 +662,18 @@ struct CueRow: View {
                         .disabled(engine.showMode)
                         .help("Play only the audio of this file, without video output. Applies the next time the cue starts.")
                     }
+                    if cue.canNormalize {
+                        Toggle("Normalize", isOn: Binding(
+                            get: { cue.normalizeLoudness },
+                            set: { engine.setNormalize(cue.id, $0) }
+                        ))
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                        .fixedSize()
+                        .disabled(engine.showMode)
+                        .help("Play this cue at the target loudness (Settings › Loudness). The file is not changed.")
+                        if cue.needsLoudness { LoudnessPending(cue: cue) }
+                    }
                     if !cue.subtitleTracks.isEmpty {
                         SubtitleMenu(cue: cue)
                             .disabled(engine.showMode)
@@ -688,6 +700,24 @@ struct CueRow: View {
                 }
                 .padding(.horizontal, -6)
             }
+        }
+    }
+}
+
+/// Next to Normalize while the loudness of the cue isn't known yet.
+struct LoudnessPending: View {
+    @EnvironmentObject var engine: PlaybackEngine
+    let cue: Cue
+
+    var body: some View {
+        if engine.couldNotMeasure(cue) {
+            Label("Not measured", systemImage: "exclamationmark.triangle")
+                .font(.caption).foregroundStyle(.orange).fixedSize()
+                .help("The loudness of this file could not be measured, it plays unchanged. Right-click › Reload Media Info tries again.")
+        } else if !cue.missing {
+            Text(engine.measuringCue == cue.id ? "Measuring…" : "Waiting…")
+                .font(.caption).foregroundStyle(.secondary).fixedSize()
+                .help("The loudness is being measured. Until then the cue plays unchanged.")
         }
     }
 }
