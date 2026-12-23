@@ -15,7 +15,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>io.aptura.cuedeck.show</string>
+				<string>one.olthuis.cuedeck.show</string>
 			</array>
 		</dict>
 		<dict>
@@ -60,7 +60,7 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.aptura.cuedeck</string>
+	<string>one.olthuis.cuedeck</string>
 	<key>CFBundleName</key>
 	<string>CueDeck</string>
 	<key>CFBundlePackageType</key>
@@ -87,7 +87,7 @@
 			<key>UTTypeDescription</key>
 			<string>CueDeck Show</string>
 			<key>UTTypeIdentifier</key>
-			<string>io.aptura.cuedeck.show</string>
+			<string>one.olthuis.cuedeck.show</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
